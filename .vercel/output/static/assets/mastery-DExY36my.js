@@ -1,0 +1,1 @@
+import{d as e}from"./index-CXZvYhN5.js";var t=e();function n({value:e}){return(0,t.jsx)(`span`,{className:`inline-flex items-center gap-1`,"aria-label":`${e} of 3 steady`,children:[0,1,2].map(n=>(0,t.jsx)(`span`,{className:n<e?`size-1.5 rounded-full bg-accent`:`size-1.5 rounded-full bg-line`},n))})}export{n as t};
