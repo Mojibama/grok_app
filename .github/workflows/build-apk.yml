@@ -1,0 +1,165 @@
+🔍
+name: Build APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workspace
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install packages
+        run: |
+          npm ci
+          npm install @capacitor/core@7 @capacitor/android@7 @capacitor/app@7 @capacitor-community/text-to-speech@6
+          npm install -D @capacitor/cli@7
+
+      - name: Create client-only mobile entry
+        run: |
+          cat > index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+              <title>Premiers Pas</title>
+              <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600&display=swap" />
+            </head>
+            <body>
+              <div id="root"></div>
+              <script type="module" src="/src/mobile-main.tsx"></script>
+            </body>
+          </html>
+          HTML
+
+          cat > src/mobile-main.tsx <<'TSX'
+          import { createRoot } from "react-dom/client";
+          import { createRouter, RouterProvider } from "@tanstack/react-router";
+          import { routeTree } from "./routeTree.gen";
+          import "./styles.css";
+
+          const router = createRouter({ routeTree });
+          createRoot(document.getElementById("root")!).render(<RouterProvider router={router} />);
+          TSX
+
+          cat > src/routes/__root.tsx <<'TSX'
+          import { createRootRoute, Outlet } from "@tanstack/react-router";
+          import { Shell } from "@/components/shell";
+
+          export const Route = createRootRoute({
+            component: () => (
+              <Shell>
+                <Outlet />
+              </Shell>
+            ),
+          });
+          TSX
+
+          cat > src/lib/speech.ts <<'TS'
+          import { TextToSpeech } from "@capacitor-community/text-to-speech";
+
+          function clean(text: string) {
+            return text.replace(/\(e\)/g, "").replace(/…/g, "").replace(/\s+/g, " ").trim();
+          }
+
+          let run = 0;
+          const say = (text: string) =>
+            TextToSpeech.speak({ text: clean(text), lang: "fr-FR", rate: 0.92 });
+
+          export function canSpeak() {
+            return true;
+          }
+
+          export function stopSpeaking() {
+            run += 1;
+            void TextToSpeech.stop().catch(() => {});
+          }
+
+          export function speak(text: string) {
+            if (!clean(text)) return;
+            stopSpeaking();
+            void say(text).catch(() => {});
+          }
+
+          export function speakSequence(lines: string[], onIndex: (index: number) => void) {
+            stopSpeaking();
+            const mine = run;
+            void (async () => {
+              try {
+                for (let i = 0; i < lines.length && mine === run; i++) {
+                  onIndex(i);
+                  await say(lines[i] ?? "");
+                }
+              } catch {
+                // no French voice available
+              }
+              if (mine === run) onIndex(-1);
+            })();
+            return () => {
+              stopSpeaking();
+              onIndex(-1);
+            };
+          }
+
+          export function googleTtsUrl(text: string, lang = "fr") {
+            const q = encodeURIComponent(clean(text).slice(0, 200));
+            return `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${q}`;
+          }
+
+          export async function downloadPronunciation(text: string, _filename = "pronunciation") {
+            if (clean(text)) window.open(googleTtsUrl(text), "_blank");
+          }
+          TS
+
+          cat > vite.mobile.config.ts <<'TS'
+          import { fileURLToPath, URL } from "node:url";
+          import { defineConfig } from "vite";
+          import react from "@vitejs/plugin-react";
+          import tailwindcss from "@tailwindcss/vite";
+
+          export default defineConfig({
+            plugins: [tailwindcss(), react()],
+            resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+            build: { outDir: "dist-mobile" },
+          });
+          TS
+
+          cat > capacitor.config.json <<'JSON'
+          {
+            "appId": "com.mojibama.premierspas",
+            "appName": "Premiers Pas",
+            "webDir": "dist-mobile",
+            "android": { "adjustMarginsForEdgeToEdge": "auto" }
+          }
+          JSON
+
+      - name: Build web app
+        run: npx vite build --config vite.mobile.config.ts
+
+      - name: Create Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+          sed -i 's#</manifest>#<queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries></manifest>#' android/app/src/main/AndroidManifest.xml
+
+      - name: Build APK
+        run: |
+          cd android
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: premiers-pas-apk
+          path: workspace/android/app/build/outputs/apk/debug/app-debug.apk
