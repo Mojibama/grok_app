@@ -19,6 +19,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Apply Frenchie update
+        run: unzip -o ../frenchie.zip
+
       - name: Install packages
         run: |
           npm install @capacitor/core@7 @capacitor/android@7 @capacitor/app@7 @capacitor-community/text-to-speech@6
@@ -32,7 +35,7 @@ jobs:
             <head>
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-              <title>Premiers Pas</title>
+              <title>Frenchie</title>
               <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600&display=swap" />
             </head>
             <body>
@@ -126,9 +129,10 @@ jobs:
           import { defineConfig } from "vite";
           import react from "@vitejs/plugin-react";
           import tailwindcss from "@tailwindcss/vite";
+          import { tanstackRouter } from "@tanstack/router-plugin/vite";
 
           export default defineConfig({
-            plugins: [tailwindcss(), react()],
+            plugins: [tanstackRouter({ target: "react" }), tailwindcss(), react()],
             resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
             build: { outDir: "dist-mobile" },
           });
@@ -137,7 +141,7 @@ jobs:
           cat > capacitor.config.json <<'JSON'
           {
             "appId": "com.mojibama.premierspas",
-            "appName": "Premiers Pas",
+            "appName": "Frenchie",
             "webDir": "dist-mobile",
             "android": { "adjustMarginsForEdgeToEdge": "auto" }
           }
@@ -150,6 +154,8 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          cp -r mobile-icons/res/. android/app/src/main/res/
           sed -i 's#</manifest>#<queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries></manifest>#' android/app/src/main/AndroidManifest.xml
 
       - name: Build APK
@@ -159,5 +165,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: premiers-pas-apk
+          name: frenchie-apk
           path: workspace/android/app/build/outputs/apk/debug/app-debug.apk
