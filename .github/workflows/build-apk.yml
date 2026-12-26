@@ -21,7 +21,6 @@ jobs:
 
       - name: Install packages
         run: |
-          npm ci
           npm install @capacitor/core@7 @capacitor/android@7 @capacitor/app@7 @capacitor-community/text-to-speech@6
           npm install -D @capacitor/cli@7
 
