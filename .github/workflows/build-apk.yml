@@ -24,8 +24,13 @@ jobs:
 
       - name: Install packages
         run: |
-          npm install @capacitor/core@7 @capacitor/android@7 @capacitor/app@7 @capacitor-community/text-to-speech@6
+          npm install @capacitor/core@7 @capacitor/android@7 @capacitor/app@7 @capacitor-community/text-to-speech@6 @capacitor/app-launcher@7
           npm install -D @capacitor/cli@7
+
+      - name: Check content and engine
+        run: |
+          node scripts/validate-content.mjs
+          node --test scripts/frenchie-core.test.mjs
 
       - name: Create client-only mobile entry
         run: |
@@ -68,59 +73,27 @@ jobs:
           });
           TSX
 
-          cat > src/lib/speech.ts <<'TS'
+          cat > src/lib/speech-engine.ts <<'TS'
           import { TextToSpeech } from "@capacitor-community/text-to-speech";
 
-          function clean(text: string) {
-            return text.replace(/\(e\)/g, "").replace(/…/g, "").replace(/\s+/g, " ").trim();
+          export type SpeakOptions = { lang: string; rate: number; onEnd?: () => void; onError?: () => void };
+
+          export const engineAvailable = () => true;
+
+          export function engineSpeak(text: string, { lang, rate, onEnd, onError }: SpeakOptions) {
+            void TextToSpeech.speak({ text, lang, rate }).then(() => onEnd?.(), () => onError?.());
           }
 
-          let run = 0;
-          const say = (text: string) =>
-            TextToSpeech.speak({ text: clean(text), lang: "fr-FR", rate: 0.92 });
-
-          export function canSpeak() {
-            return true;
-          }
-
-          export function stopSpeaking() {
-            run += 1;
+          export function engineStop() {
             void TextToSpeech.stop().catch(() => {});
           }
 
-          export function speak(text: string) {
-            if (!clean(text)) return;
-            stopSpeaking();
-            void say(text).catch(() => {});
-          }
-
-          export function speakSequence(lines: string[], onIndex: (index: number) => void) {
-            stopSpeaking();
-            const mine = run;
-            void (async () => {
-              try {
-                for (let i = 0; i < lines.length && mine === run; i++) {
-                  onIndex(i);
-                  await say(lines[i] ?? "");
-                }
-              } catch {
-                // no French voice available
-              }
-              if (mine === run) onIndex(-1);
-            })();
-            return () => {
-              stopSpeaking();
-              onIndex(-1);
-            };
-          }
-
-          export function googleTtsUrl(text: string, lang = "fr") {
-            const q = encodeURIComponent(clean(text).slice(0, 200));
-            return `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${q}`;
-          }
-
-          export async function downloadPronunciation(text: string, _filename = "pronunciation") {
-            if (clean(text)) window.open(googleTtsUrl(text), "_blank");
+          export async function voiceAvailable(lang: string): Promise<boolean | null> {
+            try {
+              return (await TextToSpeech.isLanguageSupported({ lang })).supported;
+            } catch {
+              return null;
+            }
           }
           TS
 
@@ -150,13 +123,18 @@ jobs:
       - name: Build web app
         run: npx vite build --config vite.mobile.config.ts
 
+      # Reports type errors in the log without stopping the build.
+      - name: Type check
+        continue-on-error: true
+        run: npx tsc --noEmit
+
       - name: Create Android project
         run: |
           npx cap add android
           npx cap sync android
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           cp -r mobile-icons/res/. android/app/src/main/res/
-          sed -i 's#</manifest>#<queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries></manifest>#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#<queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent><package android:name="com.openai.chatgpt" /></queries></manifest>#' android/app/src/main/AndroidManifest.xml
 
       - name: Build APK
         run: |
