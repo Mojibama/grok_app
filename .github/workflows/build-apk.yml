@@ -19,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Apply Frenchie update
+      - name: Apply app update
         run: unzip -o ../frenchie.zip
 
       - name: Install packages
@@ -30,7 +30,7 @@ jobs:
       - name: Check content and engine
         run: |
           node scripts/validate-content.mjs
-          node --test scripts/frenchie-core.test.mjs
+          node --test scripts/frenchie-core.test.mjs scripts/frenchie-extensibility.test.mjs scripts/neoamuz-architecture.test.mjs
 
       - name: Create client-only mobile entry
         run: |
@@ -40,8 +40,8 @@ jobs:
             <head>
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-              <title>Frenchie</title>
-              <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600&display=swap" />
+              <title>__APP_NAME__</title>
+              <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Vazirmatn:wght@400;600&display=swap" />
             </head>
             <body>
               <div id="root"></div>
@@ -111,14 +111,15 @@ jobs:
           });
           TS
 
-          cat > capacitor.config.json <<'JSON'
-          {
-            "appId": "com.mojibama.premierspas",
-            "appName": "Frenchie",
-            "webDir": "dist-mobile",
-            "android": { "adjustMarginsForEdgeToEdge": "auto" }
-          }
-          JSON
+          # Names come from src/brand/brand.json. The application ID must not change: Android
+          # would treat a new ID as a different app, without the learner's saved progress.
+          node -e '
+            const fs = require("fs");
+            const brand = require("./src/brand/brand.json");
+            const name = brand.product.name;
+            fs.writeFileSync("index.html", fs.readFileSync("index.html", "utf8").replace("__APP_NAME__", name));
+            fs.writeFileSync("capacitor.config.json", JSON.stringify({ appId: brand.android.appId, appName: name, webDir: "dist-mobile", android: { adjustMarginsForEdgeToEdge: "auto" } }, null, 2));
+          '
 
       - name: Build web app
         run: npx vite build --config vite.mobile.config.ts
@@ -143,5 +144,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: frenchie-apk
+          name: neoamuz-zaban-apk
           path: workspace/android/app/build/outputs/apk/debug/app-debug.apk
